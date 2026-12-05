@@ -5,6 +5,8 @@ Up Next (Google Calendar) and a Sound Visualizer.
 
 ![preview](preview.png)
 
+<p align="center"><img src="docs/visualizer.gif" alt="The Sound Visualizer widget bouncing to music" width="480"></p>
+
 ## Download
 1. Grab **DeskWidgets.zip** from the [latest release](../../releases/latest), unzip it anywhere.
 2. Double-click `DeskWidgets.exe`. No install needed (uses .NET Framework 4.8, built into Windows 10/11).
