@@ -3179,7 +3179,13 @@ namespace DeskWidgets
         void LoadSettings()
         {
             try { if (File.Exists(SettingsPath)) Settings = new JavaScriptSerializer().Deserialize<AppSettings>(File.ReadAllText(SettingsPath)); }
-            catch (Exception ex) { Log("settings load failed: " + ex.Message); }
+            catch (Exception ex)
+            {
+                // never let a bad read wipe the user's layout: keep a copy before defaults get saved over it
+                Log("settings load failed: " + ex.Message);
+                try { File.Copy(SettingsPath, IOPath.Combine(dir, "settings.backup-" + DateTime.Now.ToString("yyyyMMdd-HHmmss") + ".json"), true); }
+                catch { }
+            }
             if (Settings == null)
             {
                 Settings = new AppSettings
@@ -3203,6 +3209,8 @@ namespace DeskWidgets
             saveTimer.Stop(); saveTimer.Start();
         }
 
+        readonly object saveGate = new object();
+
         public void SaveNow()
         {
             if (!Persist) return;
@@ -3210,9 +3218,12 @@ namespace DeskWidgets
             {
                 Directory.CreateDirectory(dir);
                 string tmp = SettingsPath + ".tmp";
-                File.WriteAllText(tmp, new JavaScriptSerializer().Serialize(Settings));
-                if (File.Exists(SettingsPath)) File.Delete(SettingsPath);
-                File.Move(tmp, SettingsPath);
+                lock (saveGate)
+                {
+                    File.WriteAllText(tmp, new JavaScriptSerializer().Serialize(Settings));
+                    if (File.Exists(SettingsPath)) File.Replace(tmp, SettingsPath, null);   // atomic swap: never a moment with no file
+                    else File.Move(tmp, SettingsPath);
+                }
             }
             catch (Exception ex) { Log("settings save failed: " + ex.Message); }
         }
@@ -3743,6 +3754,8 @@ namespace DeskWidgets
             SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(app.Dispatcher));
             var host = new WidgetHost(true);
             app.DispatcherUnhandledException += (s, e) => { host.Log(e.Exception.ToString()); e.Handled = true; };
+            app.SessionEnding += delegate { host.SaveNow(); };             // shutdown / restart / sign out
+            AppDomain.CurrentDomain.ProcessExit += delegate { host.SaveNow(); };
             host.Start();
             app.Run();
             GC.KeepAlive(mutex);
