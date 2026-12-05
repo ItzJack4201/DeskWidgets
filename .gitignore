@@ -1,0 +1,5 @@
+# build output (the exe is published as a GitHub Release instead)
+*.exe
+*.zip
+app.ico
+dist/
