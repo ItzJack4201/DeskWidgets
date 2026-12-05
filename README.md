@@ -24,6 +24,8 @@ To quit or uninstall: right-click the tray icon → Quit, then delete the folder
   right-click any widget → Glass Background. It follows wallpaper changes automatically.
 - **Sound Visualizer**: colourful bars that bounce to whatever your PC is playing (Spotify, YouTube, games…) and shift
   colour faster on the beat. It only reads output levels; nothing is recorded or saved. With no sound it idles in a gentle wave.
+- **Add widgets**: right-click any widget → **Add Widget** and pick one. It pops in at the nearest open spot right
+  beside the widget you clicked. (Removed one by accident? It's in that list.)
 - **Widget options**: right-click a widget (clock style, 24-hour time, weather city, Celsius, light/dark, remove).
 - **Weather**: click the weather widget and type your city (e.g. `Chicago` or `Paris, France`). Data comes from Open-Meteo (free, no account).
 - **Google Calendar**: click the Up Next widget (or tray → Connect Google Calendar…) and paste your calendar's

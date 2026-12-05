@@ -632,6 +632,31 @@ namespace DeskWidgets
             return res;
         }
 
+        // Pure: top-left of a card of `size` placed one even gap from `anchor` (right, below, left, above,
+        // then along the edges), not overlapping `others` and inside the screen margin; else the nearest settled spot.
+        public static Point FreeSpotNear(Rect anchor, Size size, IList<Rect> others, Rect wa)
+        {
+            double g = Magnet.Gap, w = size.Width, h = size.Height;
+            var inner = new Rect(wa.X + Magnet.Margin, wa.Y + Magnet.Margin,
+                                 Math.Max(0, wa.Width - 2 * Magnet.Margin), Math.Max(0, wa.Height - 2 * Magnet.Margin));
+            var tries = new List<Point>
+            {
+                new Point(anchor.Right + g, anchor.Top), new Point(anchor.Left, anchor.Bottom + g),
+                new Point(anchor.Left - g - w, anchor.Top), new Point(anchor.Left, anchor.Top - g - h),
+                new Point(anchor.Right + g, anchor.Bottom - h), new Point(anchor.Right - w, anchor.Bottom + g),
+                new Point(anchor.Left - g - w, anchor.Bottom - h), new Point(anchor.Right - w, anchor.Top - g - h),
+            };
+            foreach (var p in tries)
+            {
+                var r = new Rect(p, size);
+                if (!inner.Contains(r)) continue;
+                var pad = new Rect(r.X - g + 0.01, r.Y - g + 0.01, w + 2 * g - 0.02, h + 2 * g - 0.02);
+                if (others.All(o => !o.IntersectsWith(pad))) return p;
+            }
+            var s = Magnet.Settle(new Rect(new Point(anchor.Right + g, anchor.Top), size), others, wa);
+            return s;
+        }
+
         // Resizing from the bottom-right corner (top-left stays put). Returns the snapped scale.
         public static double SnapScale(Point topLeft, double bw, double bh, double desired, double startScale,
                                        double minScale, double maxScale, IList<Rect> others, Rect wa, List<Rect> guides)
@@ -1125,8 +1150,19 @@ namespace DeskWidgets
         void BuildMenu()
         {
             ContextMenu.Items.Clear();
+            // Add Widget ▸ every widget that isn't on the desktop yet; it appears next to this one
+            var add = new MenuItem { Header = "Add Widget" };
+            foreach (var wid in WidgetHost.Ids)
+            {
+                if (Host.State(wid).Visible) continue;
+                string cid = wid;
+                add.Items.Add(MI(WidgetHost.Name(cid), delegate { Host.AddWidget(cid, this); }));
+            }
+            if (add.Items.Count == 0) add.Items.Add(new MenuItem { Header = "All widgets are already out", IsEnabled = false });
+            ContextMenu.Items.Add(add);
+            ContextMenu.Items.Add(new Separator());
             AddMenuItems(ContextMenu);
-            if (ContextMenu.Items.Count > 0) ContextMenu.Items.Add(new Separator());
+            if (!(ContextMenu.Items[ContextMenu.Items.Count - 1] is Separator)) ContextMenu.Items.Add(new Separator());
             if (Math.Abs(Scale - 1) > 0.001) ContextMenu.Items.Add(MI("Reset Size", delegate { Scale = 1; ApplyScale(); Host.EndResize(this); }));
             ContextMenu.Items.Add(MICheck("Glass Background", Host.GlassOn, delegate { Host.SetGlass(!Host.GlassOn); }));
             ContextMenu.Items.Add(MI(Theme.Dark ? "Switch to Light Mode" : "Switch to Dark Mode", delegate { Host.SetDark(!Theme.Dark); }));
@@ -3323,7 +3359,26 @@ namespace DeskWidgets
             return vs.Contains(new Point(x + WidgetWindow.Pad + w.CardW / 2, y + WidgetWindow.Pad + w.CardH / 2));
         }
 
-        void ShowWidget(string id)
+        // From a widget's right-click menu: bring a widget out, in the nearest open spot beside `near`.
+        public void AddWidget(string id, WidgetWindow near)
+        {
+            if (windows.ContainsKey(id)) return;
+            State(id).Visible = true;
+            ShowWidget(id, delegate(WidgetWindow w)
+            {
+                var me = near.CardRect;
+                var size = new Size(w.CardW, w.CardH);
+                var wa = WorkAreaAt(new Point(me.X + me.Width / 2, me.Y + me.Height / 2), near);
+                var spot = Magnet.FreeSpotNear(me, size, OtherCards(w), wa);
+                SavePosition(w, spot.X - WidgetWindow.Pad, spot.Y - WidgetWindow.Pad);
+                return new Point(spot.X - WidgetWindow.Pad, spot.Y - WidgetWindow.Pad);
+            }, true);
+            SaveSoon();
+        }
+
+        void ShowWidget(string id) { ShowWidget(id, null, false); }
+
+        void ShowWidget(string id, Func<WidgetWindow, Point> place, bool fadeIn)
         {
             if (windows.ContainsKey(id)) return;
             var w = CreateWidget(id);
@@ -3332,7 +3387,13 @@ namespace DeskWidgets
             w.ApplyScale();
             Point p = st.Placed ? new Point(st.X, st.Y) : DefaultPos(id);
             if (!OnScreen(p.X, p.Y, w)) p = DefaultPos(id);
+            if (place != null) p = place(w);
             w.Left = p.X; w.Top = p.Y;
+            if (fadeIn)
+            {
+                w.Opacity = 0;
+                w.Loaded += delegate { w.BeginAnimation(UIElement.OpacityProperty, new System.Windows.Media.Animation.DoubleAnimation(1, TimeSpan.FromMilliseconds(260))); };
+            }
             w.Rebuild();
             w.Closed += delegate
             {
@@ -3359,10 +3420,12 @@ namespace DeskWidgets
             SaveSoon();
         }
 
-        public void SavePosition(WidgetWindow w)
+        public void SavePosition(WidgetWindow w) { SavePosition(w, w.Left, w.Top); }
+
+        void SavePosition(WidgetWindow w, double x, double y)
         {
             var st = State(w.Id);
-            st.X = w.Left; st.Y = w.Top; st.Placed = true;
+            st.X = x; st.Y = y; st.Placed = true;
             SaveSoon();
         }
 
